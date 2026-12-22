@@ -1,0 +1,38 @@
+name: Patch FFmpeg payload (16 KB pages)
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  patch:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install patchelf
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq patchelf
+
+      - name: Download original FFmpeg AAR
+        run: |
+          curl -fsSL -o ffmpeg-0.18.1.aar \
+            https://repo1.maven.org/maven2/io/github/junkfood02/youtubedl-android/ffmpeg/0.18.1/ffmpeg-0.18.1.aar
+
+      - name: Patch AAR for 16 KB page sizes
+        run: python3 tools/patch_ffmpeg_16kb.py patch-aar ffmpeg-0.18.1.aar ffmpeg-0.18.1-16kb.aar
+
+      - name: Verify patched AAR
+        run: python3 tools/patch_ffmpeg_16kb.py verify-aar ffmpeg-0.18.1-16kb.aar
+
+      - name: Publish patched AAR as release asset
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG=deps-ffmpeg-0.18.1-16kb
+          gh release view "$TAG" >/dev/null 2>&1 || gh release create "$TAG" \
+            --title "FFmpeg 0.18.1 payload (16 KB page aligned)" \
+            --notes "Patched io.github.junkfood02.youtubedl-android:ffmpeg:0.18.1 (ELF segments aligned for 16 KB pages). Consumed by the TubeGrab Gradle build." \
+            --latest=false
+          gh release upload "$TAG" ffmpeg-0.18.1-16kb.aar --clobber
