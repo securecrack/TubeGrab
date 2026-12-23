@@ -45,6 +45,8 @@ keyPassword=...
 
 GitHub Actions builds the debug APK on every push and publishes signed release APKs when a `v*` tag is pushed (keystore supplied through repository secrets).
 
+`settings.gradle.kts` resolves the FFmpeg dependency from the [`deps-ffmpeg-0.18.1-16kb`](https://github.com/securecrack/TubeGrab/releases/tag/deps-ffmpeg-0.18.1-16kb) release asset: the five 4 KB-aligned libwebp libraries bundled in youtubedl-android 0.18.1 are swapped for the 16 KB-aligned Termux libwebp 1.6.0 builds so downloads work on 16 KB-page Android 15+ devices and emulators. See `tools/patch_ffmpeg_16kb.py`.
+
 ## Credits and license
 
 TubeGrab would not exist without the work of others:

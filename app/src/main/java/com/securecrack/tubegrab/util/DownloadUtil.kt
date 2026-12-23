@@ -557,13 +557,17 @@ object DownloadUtil {
         )
 
     private fun YoutubeDLRequest.addOptionsForAudioDownloads(
-        id: String,
+        videoInfo: VideoInfo,
         preferences: DownloadPreferences,
         playlistUrl: String,
     ): YoutubeDLRequest =
         this.apply {
             with(preferences) {
+                val id = videoInfo.id
                 addOption("-x")
+                // Let yt-dlp's audio extractor handle containers (e.g. ec-3 in m4a)
+                // instead of failing early in FixupM4a with "Conversion failed!".
+                addOption("--fixup", "never")
                 if (downloadSubtitle) {
                     addOption("--write-subs")
 
@@ -586,6 +590,21 @@ object DownloadUtil {
                 }
                 if (formatIdString.isNotEmpty()) {
                     addOption("-f", formatIdString)
+                    // ec-3/ac-3 streams are labelled .m4a by YouTube but cannot be
+                    // muxed into the m4a container. Force a real transcode to AAC
+                    // instead of letting metadata/fixup postprocessing fail.
+                    val selectedIds = formatIdString.split("+").toSet()
+                    val needsM4aTranscode =
+                        videoInfo.formats.orEmpty().any { format ->
+                            format.formatId in selectedIds &&
+                                format.acodec?.lowercase()?.let { codec ->
+                                    codec == "ec-3" || codec == "eac3" ||
+                                        codec == "ac-3" || codec == "ac3"
+                                } == true
+                        }
+                    if (needsM4aTranscode) {
+                        addOption("--audio-format", "m4a")
+                    }
                     if (mergeAudioStream) {
                         addOption("--audio-multistreams")
                     }
@@ -739,7 +758,7 @@ object DownloadUtil {
                         if (privateDirectory) pathBuilder.append(App.privateDownloadDir)
                         else pathBuilder.append(audioDownloadDir)
                         addOptionsForAudioDownloads(
-                            id = videoInfo.id,
+                            videoInfo = videoInfo,
                             preferences = downloadPreferences,
                             playlistUrl = playlistUrl,
                         )

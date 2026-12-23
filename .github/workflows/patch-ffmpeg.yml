@@ -12,9 +12,6 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Install patchelf
-        run: sudo apt-get update -qq && sudo apt-get install -y -qq patchelf
-
       - name: Download original FFmpeg AAR
         run: |
           curl -fsSL -o ffmpeg-0.18.1.aar \

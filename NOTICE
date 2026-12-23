@@ -29,5 +29,6 @@ available at https://github.com/securecrack/TubeGrab.
 
 Bundled or depended-upon third-party components retain their own licenses,
 including yt-dlp (Unlicense), youtubedl-android (GPL-3.0), FFmpeg
-(GPL/LGPL), aria2 (GPL-2.0), and the Android/Kotlin libraries listed in
-the app's Credits screen.
+(GPL/LGPL), aria2 (GPL-2.0), libwebp (BSD-3-Clause, 16 KB-aligned Termux
+builds replace the misaligned copies in the FFmpeg payload), and the
+Android/Kotlin libraries listed in the app's Credits screen.
