@@ -92,12 +92,13 @@ object DownloadUtil {
             ToastUtil.makeToastSuspend(context.getString(R.string.fetching_playlist_info))
             val request = YoutubeDLRequest(playlistURL)
             with(request) {
+                enableJsRuntime()
                 //            addOption("--compat-options", "no-youtube-unavailable-videos")
                 addOption("--flat-playlist")
                 addOption("--dump-single-json")
                 addOption("-o", BASENAME)
                 addOption("-R", "1")
-                addOption("--socket-timeout", "5")
+                addOption("--socket-timeout", "15")
                 downloadPreferences.run {
                     if (extractAudio) {
                         addOption("-x")
@@ -146,6 +147,7 @@ object DownloadUtil {
         with(preferences) {
             val request =
                 YoutubeDLRequest(url).apply {
+                    enableJsRuntime()
                     addOption("-o", BASENAME)
                     if (restrictFilenames) {
                         addOption("--restrict-filenames")
@@ -180,7 +182,7 @@ object DownloadUtil {
                     }
                     addOption("-R", "1")
                     addOption("--no-playlist")
-                    addOption("--socket-timeout", "5")
+                    addOption("--socket-timeout", "15")
                 }
             return getVideoInfo(request, taskKey)
         }
@@ -367,6 +369,9 @@ object DownloadUtil {
 
     private fun YoutubeDLRequest.enableProxy(proxyUrl: String): YoutubeDLRequest =
         this.addOption("--proxy", proxyUrl)
+
+    private fun YoutubeDLRequest.enableJsRuntime(): YoutubeDLRequest =
+        this.apply { QuickJsUtil.getRuntimePath()?.let { addOption("--js-runtimes", "quickjs:$it") } }
 
     private fun YoutubeDLRequest.useDownloadArchive(): YoutubeDLRequest =
         this.addOption("--download-archive", context.getArchiveFile().absolutePath)
@@ -702,6 +707,7 @@ object DownloadUtil {
 
             request
                 .apply {
+                    enableJsRuntime()
                     addOption("--no-mtime")
                     //                addOption("-v")
                     if (cookies) {
@@ -904,6 +910,7 @@ object DownloadUtil {
         val request =
             with(preferences) {
                 YoutubeDLRequest(urlList).apply {
+                    enableJsRuntime()
                     commandDirectory.takeIf { it.isNotEmpty() }?.let { addOption("-P", it) }
                     addOption("--newline")
                     if (aria2c) {
@@ -945,6 +952,7 @@ object DownloadUtil {
             ToastUtil.makeToastSuspend(context.getString(R.string.start_execute))
             val request =
                 YoutubeDLRequest(urlList).apply {
+                    enableJsRuntime()
                     commandDirectory.takeIf { it.isNotEmpty() }?.let { addOption("-P", it) }
                     addOption("--newline")
                     if (aria2c) {

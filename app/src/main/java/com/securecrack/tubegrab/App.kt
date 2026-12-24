@@ -34,6 +34,7 @@ import com.securecrack.tubegrab.util.NotificationUtil
 import com.securecrack.tubegrab.util.PreferenceUtil
 import com.securecrack.tubegrab.util.PreferenceUtil.getString
 import com.securecrack.tubegrab.util.PreferenceUtil.updateString
+import com.securecrack.tubegrab.util.QuickJsUtil
 import com.securecrack.tubegrab.util.SDCARD_URI
 import com.securecrack.tubegrab.util.UpdateUtil
 import com.securecrack.tubegrab.util.VIDEO_DIRECTORY
@@ -91,6 +92,7 @@ class App : Application() {
                 YoutubeDL.init(this@App)
                 FFmpeg.init(this@App)
                 Aria2c.init(this@App)
+                QuickJsUtil.getRuntimePath(this@App)
                 DownloadUtil.getCookiesContentFromDatabase().getOrNull()?.let {
                     FileUtil.writeContentToFile(it, getCookiesFile())
                 }
