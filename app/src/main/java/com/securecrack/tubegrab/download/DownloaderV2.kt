@@ -24,6 +24,7 @@ import com.securecrack.tubegrab.util.FileUtil
 import com.securecrack.tubegrab.util.NotificationUtil
 import com.securecrack.tubegrab.util.PreferenceUtil
 import com.securecrack.tubegrab.util.VideoInfo
+import com.securecrack.tubegrab.util.getErrorReport
 import com.yausername.youtubedl_android.YoutubeDL
 import kotlin.collections.component1
 import kotlin.collections.component2
@@ -266,6 +267,7 @@ class DownloaderV2Impl(private val appContext: Context) : DownloaderV2, KoinComp
                         if (throwable is YoutubeDL.CanceledException) {
                             return@onFailure
                         }
+                        Log.e(TAG, getErrorReport(throwable, url))
                         task.downloadState = Error(throwable = throwable, action = FetchInfo)
                         NotificationUtil.notifyError(
                             title = viewState.title,
@@ -337,6 +339,7 @@ class DownloaderV2Impl(private val appContext: Context) : DownloaderV2, KoinComp
                         if (throwable is YoutubeDL.CanceledException) {
                             return@onFailure
                         }
+                        Log.e(TAG, getErrorReport(throwable, url))
                         downloadState = Error(throwable = throwable, action = Download)
                         NotificationUtil.notifyError(
                             title = viewState.title,

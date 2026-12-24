@@ -56,4 +56,4 @@ private const val ALPHA = VARIANT * 1
 private const val BETA = VARIANT * 2
 private const val RELEASE_CANDIDATE = VARIANT * 3
 
-val currentVersion: Version = Version.Stable(versionMajor = 1, versionMinor = 0, versionPatch = 3)
+val currentVersion: Version = Version.Stable(versionMajor = 1, versionMinor = 0, versionPatch = 4)

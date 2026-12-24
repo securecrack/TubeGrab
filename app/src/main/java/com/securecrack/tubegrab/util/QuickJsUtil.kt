@@ -14,8 +14,8 @@ import java.io.File
  */
 object QuickJsUtil {
     private const val ASSET_DIR = "qjs"
-    private const val VERSION = "quickjs-ng-0.18.0"
-    private val SUPPORTED_ABIS = listOf("arm64-v8a", "x86_64")
+    private const val VERSION = "quickjs-ng-0.19.0"
+    private val SUPPORTED_ABIS = listOf("arm64-v8a", "x86_64", "armeabi-v7a", "x86")
 
     @Volatile private var runtimePath: String? = null
 
@@ -30,7 +30,8 @@ object QuickJsUtil {
 
     private fun extract(context: Context): String? {
         val abi = Build.SUPPORTED_ABIS.firstOrNull { it in SUPPORTED_ABIS } ?: return null
-        val dir = File(context.filesDir, "quickjs/$VERSION/$abi")
+        val root = File(context.filesDir, "quickjs")
+        val dir = File(root, "$VERSION/$abi")
         if (!dir.exists() && !dir.mkdirs()) return null
 
         val binary = File(dir, "qjs-bin")
@@ -51,6 +52,7 @@ object QuickJsUtil {
         )
         launcher.setExecutable(true, false)
         if (!launcher.canExecute()) return null
+        root.listFiles()?.filter { it.name != VERSION }?.forEach { it.deleteRecursively() }
         return launcher.absolutePath
     }
 

@@ -55,7 +55,7 @@ TubeGrab would not exist without the work of others:
 - [yt-dlp](https://github.com/yt-dlp/yt-dlp) — the download engine (Unlicense).
 - [youtubedl-android](https://github.com/yausername/youtubedl-android) and [dvd](https://github.com/yausername/dvd) (GPL-3.0).
 - [FFmpeg](https://ffmpeg.org/) (GPL/LGPL) and [aria2](https://github.com/aria2/aria2) (GPL-2.0).
-- [QuickJS-ng](https://github.com/quickjs-ng/quickjs) (MIT) — bundled JavaScript runtime used by yt-dlp to solve YouTube's JS challenges; prebuilt binaries come from [Termux](https://github.com/termux/termux-packages) packages (16 KB-page aligned) and are extracted at runtime on arm64-v8a and x86_64 devices.
+- [QuickJS-ng](https://github.com/quickjs-ng/quickjs) (MIT) — bundled JavaScript runtime used by yt-dlp to solve YouTube's JS challenges; prebuilt binaries come from [Termux](https://github.com/termux/termux-packages) packages (16 KB-page aligned on 64-bit ABIs) and are extracted at runtime on arm64-v8a, armeabi-v7a, x86_64 and x86 devices.
 - Android Jetpack, Kotlin, Material 3, OkHttp, Coil, Room, Koin, and the other libraries listed in the app's Credits screen.
 
 See [NOTICE](NOTICE) for attribution details. TubeGrab's changes relative to Seal are also available under GPL-3.0 at this repository.

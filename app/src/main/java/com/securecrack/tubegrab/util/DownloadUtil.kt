@@ -25,8 +25,8 @@ import com.securecrack.tubegrab.ui.page.settings.network.Cookie
 import com.securecrack.tubegrab.util.FileUtil.getArchiveFile
 import com.securecrack.tubegrab.util.FileUtil.getConfigFile
 import com.securecrack.tubegrab.util.FileUtil.getCookiesFile
-import com.securecrack.tubegrab.util.FileUtil.getExternalTempDir
 import com.securecrack.tubegrab.util.FileUtil.getFileName
+import com.securecrack.tubegrab.util.FileUtil.getInternalTempDir
 import com.securecrack.tubegrab.util.FileUtil.getSdcardTempDir
 import com.securecrack.tubegrab.util.FileUtil.moveFilesToSdcard
 import com.securecrack.tubegrab.util.PreferenceUtil.COOKIE_HEADER
@@ -800,8 +800,10 @@ object DownloadUtil {
                     if (newTitle.isNotEmpty()) {
                         addCommands(listOf("--replace-in-metadata", "title", ".+", newTitle))
                     }
-                    if (Build.VERSION.SDK_INT > 23 && !sdcard)
-                        addOption("-P", "temp:" + getExternalTempDir())
+                    // Keep intermediate files (fragments, .part, merge inputs) on internal
+                    // storage. Android's emulated/sdcardfs storage can fail renames with
+                    // ETXTBSY ("Text file busy"), especially with concurrent fragments.
+                    if (!sdcard) addOption("-P", "temp:" + context.getInternalTempDir())
 
                     if (splitByChapter) {
                         addOption("-o", OUTPUT_TEMPLATE_CHAPTERS)

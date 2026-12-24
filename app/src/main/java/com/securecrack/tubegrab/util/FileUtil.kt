@@ -192,7 +192,7 @@ object FileUtil {
 
     fun Context.getArchiveFile(): File = filesDir.createEmptyFile("archive.txt").getOrThrow()
 
-    fun Context.getInternalTempDir() = File(filesDir, "tmp")
+    fun Context.getInternalTempDir(): File = File(filesDir, "tmp").apply { mkdirs() }
 
     internal fun getExternalDownloadDirectory() =
         File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS), "TubeGrab")

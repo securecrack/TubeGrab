@@ -18,3 +18,4 @@ local.properties
 /keystore.properties
 .kotlin
 gradle/patched-maven/
+__pycache__/

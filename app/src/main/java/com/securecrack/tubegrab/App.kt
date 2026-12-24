@@ -39,6 +39,7 @@ import com.securecrack.tubegrab.util.SDCARD_URI
 import com.securecrack.tubegrab.util.UpdateUtil
 import com.securecrack.tubegrab.util.VIDEO_DIRECTORY
 import com.securecrack.tubegrab.util.YT_DLP_VERSION
+import com.securecrack.tubegrab.util.YtDlpCompat
 import com.tencent.mmkv.MMKV
 import com.yausername.aria2c.Aria2c
 import com.yausername.ffmpeg.FFmpeg
@@ -90,6 +91,7 @@ class App : Application() {
         applicationScope.launch((Dispatchers.IO)) {
             try {
                 YoutubeDL.init(this@App)
+                YtDlpCompat.install(this@App)
                 FFmpeg.init(this@App)
                 Aria2c.init(this@App)
                 QuickJsUtil.getRuntimePath(this@App)
