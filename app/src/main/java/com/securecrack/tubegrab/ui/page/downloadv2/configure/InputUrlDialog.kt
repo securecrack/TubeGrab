@@ -104,6 +104,7 @@ fun InputUrlPage(
         onSaveLink = { savedLinks.add(it) },
         onRemoveSavedLink = { savedLinks.remove(it) },
         onUrlDetected = { onActionPost(Action.PrefetchInfo(it)) },
+        onUrlPasted = { onActionPost(Action.DownloadImmediately(it)) },
         onActionPost = onActionPost,
     )
 
@@ -134,6 +135,7 @@ private fun InputUrlPageImpl(
     onSaveLink: (String) -> Unit = {},
     onRemoveSavedLink: (String) -> Unit = {},
     onUrlDetected: (String) -> Unit = {},
+    onUrlPasted: (String) -> Unit = {},
     onActionPost: (Action) -> Unit,
 ) {
 
@@ -149,9 +151,20 @@ private fun InputUrlPageImpl(
         )
         OutlinedTextField(
             value = url,
-            onValueChange = {
-                url = it
-                onUrlDetected(it)
+            onValueChange = { newValue ->
+                val previous = url
+                url = newValue
+                onUrlDetected(newValue)
+                // Typing produces a prefix chain; pasting inserts or replaces a whole link.
+                val delta = newValue.length - previous.length
+                val pasted =
+                    newValue.isNotEmpty() &&
+                        (previous.isEmpty() ||
+                            (!newValue.startsWith(previous) && delta >= 0) ||
+                            (newValue.startsWith(previous) && delta > 8))
+                if (pasted) {
+                    findURLsFromString(newValue).firstOrNull()?.let(onUrlPasted)
+                }
             },
             modifier = Modifier.fillMaxWidth().padding(top = 8.dp).padding(horizontal = 32.dp),
             label = { Text(stringResource(R.string.video_url)) },
@@ -176,6 +189,7 @@ private fun InputUrlPageImpl(
                             val pasted = urlListFromClipboard.first()
                             url = pasted
                             onUrlDetected(pasted)
+                            onUrlPasted(pasted)
                         },
                         label = { Text(stringResource(R.string.paste_msg)) },
                         icon = {

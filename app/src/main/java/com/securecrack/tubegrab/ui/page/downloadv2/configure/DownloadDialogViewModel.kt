@@ -5,8 +5,10 @@ import androidx.lifecycle.viewModelScope
 import com.securecrack.tubegrab.database.objects.CommandTemplate
 import com.securecrack.tubegrab.download.DownloaderV2
 import com.securecrack.tubegrab.download.Task
+import com.securecrack.tubegrab.util.CONFIGURE
 import com.securecrack.tubegrab.util.DownloadUtil
 import com.securecrack.tubegrab.util.PlaylistResult
+import com.securecrack.tubegrab.util.PreferenceUtil.getBoolean
 import com.securecrack.tubegrab.util.VideoInfo
 import com.securecrack.tubegrab.util.findURLsFromString
 import com.yausername.youtubedl_android.YoutubeDL
@@ -62,6 +64,9 @@ class DownloadDialogViewModel(private val downloader: DownloaderV2) : ViewModel(
 
         /** Starts fetching video info early so the download can start without waiting. */
         data class PrefetchInfo(val text: String) : Action
+
+        /** Starts downloading as soon as a link is pasted or shared (yt-dlp style). */
+        data class DownloadImmediately(val text: String) : Action
 
         data object Reset : Action
 
@@ -126,14 +131,14 @@ class DownloadDialogViewModel(private val downloader: DownloaderV2) : ViewModel(
             }
     }
 
-    private fun startPrefetch(rawUrl: String) {
+    private fun startPrefetch(rawUrl: String): Deferred<Result<VideoInfo>>? {
         val url = prefetchKey(rawUrl)
-        if (url.isEmpty()) return
+        if (url.isEmpty()) return null
         prefetchDebounceJob?.cancel()
         prefetchDebounceJob = null
         val oldUrl = prefetchUrl
         val oldJob = prefetchJob
-        if (url == oldUrl && oldJob != null) return
+        if (url == oldUrl && oldJob != null) return oldJob
         oldJob?.cancel()
         oldUrl?.let { YoutubeDL.destroyProcessById(prefetchTaskKey(it)) }
 
@@ -149,6 +154,7 @@ class DownloadDialogViewModel(private val downloader: DownloaderV2) : ViewModel(
             }
         prefetchUrl = url
         prefetchJob = job
+        return job
     }
 
     private suspend fun awaitPrefetchedInfo(rawUrl: String): VideoInfo? {
@@ -173,6 +179,7 @@ class DownloadDialogViewModel(private val downloader: DownloaderV2) : ViewModel(
         with(action) {
             when (this) {
                 is Action.PrefetchInfo -> schedulePrefetch(this)
+                is Action.DownloadImmediately -> downloadImmediately(this)
                 is Action.ProceedWithURLs -> proceedWithUrls(this)
                 is Action.FetchFormats -> fetchFormat(this)
                 is Action.FetchPlaylist -> fetchPlaylist(this)
@@ -186,7 +193,87 @@ class DownloadDialogViewModel(private val downloader: DownloaderV2) : ViewModel(
         }
     }
 
+    private fun isManualConfigureEnabled(): Boolean = CONFIGURE.getBoolean()
+
+    private fun isLikelyPlaylistUrl(url: String): Boolean =
+        url.contains("/playlist", ignoreCase = true) ||
+            (url.contains("list=", ignoreCase = true) &&
+                !url.contains("v=", ignoreCase = true))
+
+    private fun downloadImmediately(action: Action.DownloadImmediately) {
+        // Manual configure mode keeps prefetching only; the user still presses Continue.
+        if (isManualConfigureEnabled()) return
+        val urls = findURLsFromString(action.text)
+        if (urls.isNotEmpty()) startInstantDownload(urls)
+    }
+
+    private fun startInstantDownload(rawUrls: List<String>) {
+        val urls =
+            rawUrls
+                .flatMap { findURLsFromString(it).ifEmpty { listOf(it.trim()) } }
+                .filter { it.isNotEmpty() }
+                .distinct()
+        if (urls.isEmpty()) return
+
+        val preferences = DownloadUtil.DownloadPreferences.createFromPreferences()
+
+        if (isLikelyPlaylistUrl(urls.first())) {
+            // Playlists need the playlist picker/configure flow.
+            mSheetStateFlow.update { SheetState.Configure(urls) }
+            mSheetValueFlow.update { SheetValue.Expanded }
+            return
+        }
+
+        if (urls.size > 1) {
+            urls.forEach { downloader.enqueue(Task(url = it, preferences = preferences)) }
+            mSheetValueFlow.update { SheetValue.Hidden }
+            return
+        }
+
+        val url = urls.first()
+        val prefetch = startPrefetch(url)
+        if (prefetch == null) {
+            downloader.enqueue(Task(url = url, preferences = preferences))
+            mSheetValueFlow.update { SheetValue.Hidden }
+            return
+        }
+
+        val waitJob =
+            viewModelScope.launch {
+                val info =
+                    try {
+                        prefetch.await().getOrNull()
+                    } catch (ce: CancellationException) {
+                        currentCoroutineContext().ensureActive()
+                        null
+                    }
+                // A newer prefetch superseded this one; drop this download.
+                if (prefetchJob !== prefetch) return@launch
+                val task = Task(url = url, preferences = preferences)
+                if (info != null) {
+                    downloader.enqueue(
+                        task,
+                        Task.State(
+                            downloadState = Task.DownloadState.ReadyWithInfo,
+                            videoInfo = info,
+                            viewState = Task.ViewState.fromVideoInfo(info),
+                        ),
+                    )
+                } else {
+                    // Prefetch failed; let DownloaderV2 run the normal fetch + error flow.
+                    downloader.enqueue(task)
+                }
+                mSheetValueFlow.update { SheetValue.Hidden }
+            }
+        mSheetStateFlow.update { SheetState.Loading(taskKey = prefetchTaskKey(url), job = waitJob) }
+        mSheetValueFlow.update { SheetValue.Expanded }
+    }
+
     private fun proceedWithUrls(action: Action.ProceedWithURLs) {
+        if (!isManualConfigureEnabled()) {
+            startInstantDownload(action.urlList)
+            return
+        }
         mSheetStateFlow.update { SheetState.Configure(action.urlList) }
         if (action.urlList.size == 1) startPrefetch(action.urlList.first())
     }
@@ -334,6 +421,10 @@ class DownloadDialogViewModel(private val downloader: DownloaderV2) : ViewModel(
     private fun showDialog(action: Action.ShowSheet) {
         val urlList = action.urlList
         if (!urlList.isNullOrEmpty()) {
+            if (!isManualConfigureEnabled()) {
+                startInstantDownload(urlList)
+                return
+            }
             mSheetStateFlow.update { SheetState.Configure(urlList) }
             if (urlList.size == 1) startPrefetch(urlList.first())
         } else {
@@ -345,11 +436,17 @@ class DownloadDialogViewModel(private val downloader: DownloaderV2) : ViewModel(
     private fun cancel(): Boolean {
         return when (val state = sheetState) {
             is SheetState.Loading -> {
+                val isPrefetch = state.taskKey == prefetchUrl?.let(::prefetchTaskKey)
                 val res = YoutubeDL.destroyProcessById(id = state.taskKey)
-                if (res) {
+                if (res || isPrefetch) {
                     state.job.cancel()
                 }
-                return res
+                if (isPrefetch) {
+                    prefetchJob?.cancel()
+                    prefetchUrl = null
+                    prefetchJob = null
+                }
+                res || isPrefetch
             }
             else -> false
         }
