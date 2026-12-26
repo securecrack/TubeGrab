@@ -103,6 +103,7 @@ fun InputUrlPage(
         savedLinks = savedLinks,
         onSaveLink = { savedLinks.add(it) },
         onRemoveSavedLink = { savedLinks.remove(it) },
+        onUrlDetected = { onActionPost(Action.PrefetchInfo(it)) },
         onActionPost = onActionPost,
     )
 
@@ -132,6 +133,7 @@ private fun InputUrlPageImpl(
     savedLinks: List<String> = emptyList(),
     onSaveLink: (String) -> Unit = {},
     onRemoveSavedLink: (String) -> Unit = {},
+    onUrlDetected: (String) -> Unit = {},
     onActionPost: (Action) -> Unit,
 ) {
 
@@ -147,7 +149,10 @@ private fun InputUrlPageImpl(
         )
         OutlinedTextField(
             value = url,
-            onValueChange = { url = it },
+            onValueChange = {
+                url = it
+                onUrlDetected(it)
+            },
             modifier = Modifier.fillMaxWidth().padding(top = 8.dp).padding(horizontal = 32.dp),
             label = { Text(stringResource(R.string.video_url)) },
             maxLines = 3,
@@ -167,7 +172,11 @@ private fun InputUrlPageImpl(
                 item(key = "paste url") {
                     SuggestionChip(
                         modifier = Modifier.animateItem(),
-                        onClick = { url = urlListFromClipboard.first() },
+                        onClick = {
+                            val pasted = urlListFromClipboard.first()
+                            url = pasted
+                            onUrlDetected(pasted)
+                        },
                         label = { Text(stringResource(R.string.paste_msg)) },
                         icon = {
                             Icon(

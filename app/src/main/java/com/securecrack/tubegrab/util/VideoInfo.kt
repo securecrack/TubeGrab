@@ -3,6 +3,7 @@ package com.securecrack.tubegrab.util
 import kotlin.math.roundToInt
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.Transient
 
 sealed interface YoutubeDLInfo
 
@@ -71,6 +72,9 @@ data class VideoInfo(
     @SerialName("requested_formats") val requestedFormats: List<Format>? = null,
     val filename: String? = null,
     @SerialName("_type") val type: String? = null,
+    // Raw `--dump-single-json` output cached on disk for this process. Reused with
+    // `--load-info-json` so yt-dlp can start downloading without re-extracting the page.
+    @Transient val infoJsonPath: String? = null,
 ) : YoutubeDLInfo
 
 @Serializable

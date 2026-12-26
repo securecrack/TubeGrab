@@ -42,6 +42,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
+import java.io.File
 import java.util.Locale
 
 object DownloadUtil {
@@ -121,10 +122,30 @@ object DownloadUtil {
             execute(request, playlistURL).out.run {
                 val playlistInfo = jsonFormat.decodeFromString<PlaylistResult>(this)
                 if (playlistInfo.type != "playlist") {
-                    jsonFormat.decodeFromString<VideoInfo>(this)
+                    cacheVideoInfoJson(jsonFormat.decodeFromString<VideoInfo>(this), this)
                 } else playlistInfo
             }
         }
+
+    private const val INFO_JSON_DIR = "ytdl_info"
+
+    // Signed format URLs inside cached info remain usable for a few hours. Keep the
+    // window short so downloads normally reuse the cache but never rely on stale URLs.
+    private const val INFO_JSON_MAX_AGE_MS = 2 * 60 * 60 * 1000L
+    private const val INFO_JSON_CACHE_MAX_AGE_MS = 24 * 60 * 60 * 1000L
+
+    private fun cacheVideoInfoJson(info: VideoInfo, rawJson: String): VideoInfo =
+        runCatching {
+                val dir = File(context.cacheDir, INFO_JSON_DIR).apply { mkdirs() }
+                val file = File(dir, "${info.id.hashCode()}_${rawJson.hashCode()}.json")
+                file.writeText(rawJson.removePrefix("\uFEFF"), Charsets.UTF_8)
+                val cutoff = System.currentTimeMillis() - INFO_JSON_CACHE_MAX_AGE_MS
+                dir.listFiles()?.forEach { old ->
+                    if (old != file && old.lastModified() < cutoff) old.delete()
+                }
+                info.copy(infoJsonPath = file.absolutePath)
+            }
+            .getOrDefault(info)
 
     @CheckResult
     private fun getVideoInfo(
@@ -134,7 +155,7 @@ object DownloadUtil {
         request.runCatching {
             val response: YoutubeDLResponse =
                 YoutubeDL.getInstance().execute(request, taskKey, null)
-            jsonFormat.decodeFromString(response.out)
+            cacheVideoInfoJson(jsonFormat.decodeFromString<VideoInfo>(response.out), response.out)
         }
 
     @CheckResult
@@ -704,10 +725,24 @@ object DownloadUtil {
             val request = YoutubeDLRequest(url)
             val pathBuilder = StringBuilder()
             val outputBuilder = StringBuilder()
+            // If the info for this video was already fetched (prefetch, format list or
+            // playlist task), let yt-dlp download straight from that cached JSON instead
+            // of extracting the page a second time.
+            val cachedInfoFile =
+                videoInfo.infoJsonPath
+                    ?.let(::File)
+                    ?.takeIf {
+                        it.isFile &&
+                            System.currentTimeMillis() - it.lastModified() <= INFO_JSON_MAX_AGE_MS
+                    }
+            val usingCachedInfo = cachedInfoFile != null
 
             request
                 .apply {
                     enableJsRuntime()
+                    if (cachedInfoFile != null) {
+                        addOption("--load-info-json", cachedInfoFile.absolutePath)
+                    }
                     addOption("--no-mtime")
                     //                addOption("-v")
                     if (cookies) {
@@ -828,6 +863,19 @@ object DownloadUtil {
                         .execute(request = this, processId = taskId, callback = progressCallback)
                 }
                 .onFailure { th ->
+                    // Cached format URLs can expire or be rejected. Retry once with a
+                    // normal extraction so playback still succeeds in that case.
+                    if (usingCachedInfo && th !is YoutubeDL.CanceledException) {
+                        Log.w(TAG, "Download from cached info failed, retrying fresh", th)
+                        return downloadVideo(
+                            videoInfo = videoInfo.copy(infoJsonPath = null),
+                            playlistUrl = playlistUrl,
+                            playlistItem = playlistItem,
+                            taskId = taskId,
+                            downloadPreferences = downloadPreferences,
+                            progressCallback = progressCallback,
+                        )
+                    }
                     return if (
                         sponsorBlock &&
                             th.message?.contains("Unable to communicate with SponsorBlock API") ==
