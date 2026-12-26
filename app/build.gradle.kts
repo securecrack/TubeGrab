@@ -47,7 +47,7 @@ android {
         applicationId = "com.securecrack.tubegrab"
         minSdk = 24
         targetSdk = 35
-        versionCode = 100_060_400
+        versionCode = 100_070_400
         check(versionCode == currentVersionCode)
 
         versionName = baseVersionName

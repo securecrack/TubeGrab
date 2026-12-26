@@ -212,8 +212,9 @@ private val StringPreferenceDefaults =
 private val BooleanPreferenceDefaults =
     mapOf(
         FORMAT_SELECTION to true,
-        // When disabled (default), pasting or sharing a link starts the download immediately.
-    CONFIGURE to false,
+        // Configure sheet is shown by default (quality, audio/video, format selection).
+    // Turning it off makes pasted/shared links download immediately with defaults.
+    CONFIGURE to true,
         CELLULAR_DOWNLOAD to false,
         YT_DLP_AUTO_UPDATE to true,
         NOTIFICATION to true,
