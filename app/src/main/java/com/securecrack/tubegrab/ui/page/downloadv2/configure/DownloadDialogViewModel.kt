@@ -2,6 +2,7 @@ package com.securecrack.tubegrab.ui.page.downloadv2.configure
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.securecrack.tubegrab.App
 import com.securecrack.tubegrab.database.objects.CommandTemplate
 import com.securecrack.tubegrab.download.DownloaderV2
 import com.securecrack.tubegrab.download.Task
@@ -144,8 +145,10 @@ class DownloadDialogViewModel(private val downloader: DownloaderV2) : ViewModel(
 
         val preferences =
             DownloadUtil.DownloadPreferences.createFromPreferences().copy(extractAudio = false)
+        // Owned by the app scope so a pending prefetch can be handed to the download queue
+        // even if the activity/view model goes away after the sheet closes.
         val job =
-            viewModelScope.async(Dispatchers.IO) {
+            App.applicationScope.async(Dispatchers.IO) {
                 DownloadUtil.fetchVideoInfoFromUrl(
                     url = url,
                     taskKey = prefetchTaskKey(url),
@@ -363,33 +366,19 @@ class DownloadDialogViewModel(private val downloader: DownloaderV2) : ViewModel(
         }
         if (presetEnqueuePending) return
         presetEnqueuePending = true
-        viewModelScope.launch {
-            try {
-                val info =
-                    try {
-                        job.await().getOrNull()
-                    } catch (ce: CancellationException) {
-                        currentCoroutineContext().ensureActive()
-                        null
-                    }
-                val task = Task(url = url, preferences = preferences)
-                if (info != null) {
-                    downloader.enqueue(
-                        task,
-                        Task.State(
-                            downloadState = Task.DownloadState.ReadyWithInfo,
-                            videoInfo = info,
-                            viewState = Task.ViewState.fromVideoInfo(info),
-                        ),
-                    )
-                } else {
-                    // Prefetch failed; let DownloaderV2 run the normal fetch + error flow.
-                    downloader.enqueue(task)
-                }
-                hideDialog()
-            } finally {
-                presetEnqueuePending = false
-            }
+        try {
+            val task = Task(url = url, preferences = preferences)
+            val taskKey = prefetchTaskKey(prefetchUrl!!)
+            // Transfer the running prefetch to the download queue and show the task now.
+            // Clearing our references keeps onCleared() from cancelling a handed-off prefetch.
+            prefetchDebounceJob?.cancel()
+            prefetchDebounceJob = null
+            prefetchUrl = null
+            prefetchJob = null
+            downloader.enqueue(task, job, taskKey)
+            hideDialog()
+        } finally {
+            presetEnqueuePending = false
         }
     }
 

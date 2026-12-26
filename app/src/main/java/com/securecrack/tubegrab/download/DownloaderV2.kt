@@ -29,10 +29,14 @@ import com.yausername.youtubedl_android.YoutubeDL
 import kotlin.collections.component1
 import kotlin.collections.component2
 import kotlin.collections.set
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onEach
@@ -59,6 +63,12 @@ interface DownloaderV2 {
 
     fun enqueue(task: Task, state: Task.State)
 
+    /**
+     * Enqueue [task] immediately in the fetching state and attach an already running info
+     * extraction, so it shows up in the queue without waiting for extraction to finish.
+     */
+    fun enqueue(task: Task, prefetch: Deferred<Result<VideoInfo>>, prefetchTaskId: String)
+
     fun enqueue(taskWithState: TaskFactory.TaskWithState) {
         val (task, state) = taskWithState
         enqueue(task, state)
@@ -81,6 +91,12 @@ internal object FakeDownloaderV2 : DownloaderV2 {
     override fun enqueue(task: Task) {}
 
     override fun enqueue(task: Task, state: Task.State) {}
+
+    override fun enqueue(
+        task: Task,
+        prefetch: Deferred<Result<VideoInfo>>,
+        prefetchTaskId: String,
+    ) {}
 
     override fun remove(task: Task): Boolean {
         return true
@@ -165,6 +181,43 @@ class DownloaderV2Impl(private val appContext: Context) : DownloaderV2, KoinComp
 
     override fun enqueue(task: Task, state: Task.State) {
         taskStateMap += task to state
+    }
+
+    override fun enqueue(
+        task: Task,
+        prefetch: Deferred<Result<VideoInfo>>,
+        prefetchTaskId: String,
+    ) {
+        taskStateMap +=
+            task to
+                Task.State(
+                    downloadState = FetchingInfo(job = prefetch, taskId = prefetchTaskId),
+                    videoInfo = null,
+                    viewState = Task.ViewState(url = task.url, title = task.url),
+                )
+        scope.launch {
+            val result =
+                try {
+                    prefetch.await()
+                } catch (ce: CancellationException) {
+                    currentCoroutineContext().ensureActive()
+                    null
+                }
+            val current = taskStateMap[task] ?: return@launch
+            val state = current.downloadState
+            if (state !is FetchingInfo || state.job !== prefetch) return@launch
+            when {
+                result == null -> task.downloadState = Idle
+                result.isSuccess -> {
+                    val info = result.getOrThrow()
+                    task.info = info
+                    task.downloadState = ReadyWithInfo
+                    task.viewState = Task.ViewState.fromVideoInfo(info)
+                }
+                // A failed prefetch falls back to a fresh extraction handled by the queue.
+                else -> task.downloadState = Idle
+            }
+        }
     }
 
     /**

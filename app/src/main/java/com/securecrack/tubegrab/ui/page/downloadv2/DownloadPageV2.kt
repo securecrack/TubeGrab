@@ -118,9 +118,11 @@ import com.securecrack.tubegrab.ui.svg.drawablevectors.download
 import com.securecrack.tubegrab.ui.theme.TubeGrabTheme
 import com.securecrack.tubegrab.util.DownloadUtil
 import com.securecrack.tubegrab.util.FileUtil
+import com.securecrack.tubegrab.util.VideoInfo
 import com.securecrack.tubegrab.util.getErrorReport
 import com.securecrack.tubegrab.util.makeToast
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
@@ -790,6 +792,12 @@ internal class DownloadPageV2Test {
             override fun enqueue(task: Task) {}
 
             override fun enqueue(task: Task, state: Task.State) {}
+
+            override fun enqueue(
+                task: Task,
+                prefetch: Deferred<Result<VideoInfo>>,
+                prefetchTaskId: String,
+            ) {}
 
             override fun remove(task: Task): Boolean {
                 return true
